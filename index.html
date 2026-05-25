@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>口述訪談全方位寫作生成器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Noto+Serif+TC:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        /* 預覽區塊的列印樣式 (Paper Style) */
+        .preview-page {
+            font-family: 'Noto Serif TC', serif;
+            background: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            padding: 2.5cm 2cm;
+            min-height: 29.7cm; /* A4 height */
+            color: #1f2937;
+            line-height: 1.8;
+        }
+
+        .preview-title {
+            font-size: 24pt;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 1cm;
+            border-bottom: 2px solid #000;
+            padding-bottom: 0.5cm;
+        }
+
+        .preview-section-title {
+            font-size: 16pt;
+            font-weight: bold;
+            border-left: 5px solid #4b5563;
+            padding-left: 10px;
+            margin-top: 1.5cm;
+            margin-bottom: 0.5cm;
+            background-color: #f9fafb;
+            padding-top: 5px;
+            padding-bottom: 5px;
+        }
+
+        .preview-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1em;
+        }
+
+        .preview-table th, .preview-table td {
+            border: 1px solid #d1d5db;
+            padding: 8px 12px;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .preview-table th {
+            background-color: #e5e7eb;
+            width: 120px;
+            font-weight: bold;
+        }
+
+        /* 逐字稿樣式 */
+        .transcript-q {
+            font-weight: bold;
+            color: #000;
+            margin-top: 1em;
+        }
+        .transcript-a {
+            margin-left: 0em;
+            text-align: justify;
+        }
+
+        /* 隱藏捲軸但保留功能 */
+        .hide-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .hide-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        /* 列印時的樣式控制 */
+        @media print {
+            @page { 
+                size: A4; 
+                margin: 0; 
+            }
+            body * {
+                visibility: hidden;
+            }
+            #preview-area, #preview-area * {
+                visibility: visible;
+            }
+            #preview-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0;
+                padding: 2cm;
+                box-shadow: none;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+
+        /* 暫存提示樣式 */
+        .save-indicator {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background-color: #10b981;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 4px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .save-indicator.show {
+            opacity: 1;
+        }
+
+        .clear-storage-btn {
+            background-color: #f59e0b !important;
+        }
+
+        .clear-storage-btn:hover {
+            background-color: #d97706 !important;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-slate-800 text-white p-4 shadow-md flex justify-between items-center z-10 no-print">
+        <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+            </svg>
+            <h1 class="text-xl font-bold tracking-wide">口述訪談全方位寫作生成器</h1>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="clearStoredData()" class="clear-storage-btn text-white px-4 py-2 rounded shadow transition flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                清除暫存資料
+            </button>
+            <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded shadow transition flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                列印 / 存為 PDF
+            </button>
+            <button onclick="downloadWord()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded shadow transition flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                下載 Word 檔
+            </button>
+        </div>
+    </header>
+
+    <!-- 暫存提示 -->
+    <div id="saveIndicator" class="save-indicator">已自動儲存資料</div>
+
+    <!-- Main Container -->
+    <main class="flex-grow flex h-full overflow-hidden">
+        
+        <!-- Left Sidebar: Controls & Input -->
+        <div class="w-1/3 min-w-[320px] max-w-[450px] bg-white border-r border-gray-200 overflow-y-auto hide-scrollbar z-0 flex flex-col no-print">
+            
+            <!-- Tabs Navigation -->
+            <div class="sticky top-0 bg-slate-100 z-10 border-b border-gray-300">
+                <div class="flex overflow-x-auto whitespace-nowrap p-2 gap-2 text-sm font-medium">
+                    <button onclick="switchTab('tab-basic')" class="tab-btn px-4 py-2 rounded hover:bg-slate-200 active-tab focus:outline-none" id="btn-tab-basic">基本資料</button>
+                    <button onclick="switchTab('tab-history')" class="tab-btn px-4 py-2 rounded hover:bg-slate-200 focus:outline-none" id="btn-tab-history">學經歷</button>
+                    <button onclick="switchTab('tab-log')" class="tab-btn px-4 py-2 rounded hover:bg-slate-200 focus:outline-none" id="btn-tab-log">訪談日誌</button>
+                    <button onclick="switchTab('tab-outline')" class="tab-btn px-4 py-2 rounded hover:bg-slate-200 focus:outline-none" id="btn-tab-outline">訪談大綱</button>
+                    <button onclick="switchTab('tab-transcript')" class="tab-btn px-4 py-2 rounded hover:bg-slate-200 focus:outline-none" id="btn-tab-transcript">逐字稿</button>
+                </div>
+            </div>
+
+            <!-- Tab Content: Basic Info -->
+            <div id="tab-basic" class="p-6 space-y-4 tab-content animate-fade">
+                <h3 class="text-lg font-bold text-gray-700 border-b pb-2">受訪者基本資料</h3>
+                <div><label class="block text-sm font-bold mb-1">受訪者姓名</label><input type="text" id="inp-name" class="w-full border rounded p-2" oninput="updatePreview()" placeholder="例如：李大華"></div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="block text-sm font-bold mb-1">年齡</label><input type="text" id="inp-age" class="w-full border rounded p-2" oninput="updatePreview()"></div>
+                    <div><label class="block text-sm font-bold mb-1">性別</label><select id="inp-gender" class="w-full border rounded p-2" onchange="updatePreview()"><option value="">選擇</option><option value="男">男</option><option value="女">女</option></select></div>
+                </div>
+                <div><label class="block text-sm font-bold mb-1">出生年月日</label><input type="text" id="inp-dob" class="w-full border rounded p-2" oninput="updatePreview()" placeholder="例如：民國 40 年 5 月 20 日"></div>
+                <div><label class="block text-sm font-bold mb-1">籍貫 / 出生地</label><input type="text" id="inp-origin" class="w-full border rounded p-2" oninput="updatePreview()"></div>
+                <div><label class="block text-sm font-bold mb-1">現職 / 退休前職業</label><input type="text" id="inp-job" class="w-full border rounded p-2" oninput="updatePreview()"></div>
+                <div><label class="block text-sm font-bold mb-1">連絡電話</label><input type="text" id="inp-phone" class="w-full border rounded p-2" oninput="updatePreview()"></div>
+                <div><label class="block text-sm font-bold mb-1">通訊地址</label><input type="text" id="inp-address" class="w-full border rounded p-2" oninput="updatePreview()"></div>
+            </div>
+
+            <!-- Tab Content: History (Education & Experience) -->
+            <div id="tab-history" class="hidden p-6 space-y-6 tab-content animate-fade">
+                <div>
+                    <h3 class="text-lg font-bold text-gray-700 border-b pb-2 mb-2 flex justify-between items-center">
+                        學歷
+                        <button onclick="addListItem('edu-list', 'inp-edu')" class="text-xs bg-blue-500 text-white px-2 py-1 rounded hover:bg-blue-600">+ 新增一行</button>
+                    </h3>
+                    <div id="edu-list" class="space-y-2">
+                        <!-- Dynamic Inputs -->
+                        <input type="text" class="inp-edu w-full border rounded p-2" oninput="updatePreview()" placeholder="例如：國立台灣大學歷史學系學士 (民國62-66年)">
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-gray-700 border-b pb-2 mb-2 flex justify-between items-center">
+                        經歷
+                        <button onclick="addListItem('exp-list', 'inp-exp')" class="text-xs bg-blue-500 text-white px-2 py-1 rounded hover:bg-blue-600">+ 新增一行</button>
+                    </h3>
+                    <div id="exp-list" class="space-y-2">
+                         <input type="text" class="inp-exp w-full border rounded p-2" oninput="updatePreview()" placeholder="例如：中央研究院 研究助理 (民國68-70年)">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab Content: Log -->
+            <div id="tab-log" class="hidden p-6 space-y-4 tab-content animate-fade">
+                <h3 class="text-lg font-bold text-gray-700 border-b pb-2">訪談日誌</h3>
+                <div><label class="block text-sm font-bold mb-1">訪談時間</label><input type="text" id="inp-log-time" class="w-full border rounded p-2" oninput="updatePreview()" placeholder="年/月/日 時間"></div>
+                <div><label class="block text-sm font-bold mb-1">訪談地點</label><input type="text" id="inp-log-loc" class="w-full border rounded p-2" oninput="updatePreview()"></div>
+                <div><label class="block text-sm font-bold mb-1">與會人物</label><input type="text" id="inp-log-ppl" class="w-full border rounded p-2" oninput="updatePreview()" placeholder="受訪者、主訪人、紀錄者"></div>
+                <div><label class="block text-sm font-bold mb-1">紀錄者</label><input type="text" id="inp-log-rec" class="w-full border rounded p-2" oninput="updatePreview()"></div>
+                
+                <div>
+                    <label class="block text-sm font-bold mb-1">訪談摘要 (重點整理)</label>
+                    <textarea id="inp-log-summary" class="w-full border rounded p-2 h-32" oninput="updatePreview()" placeholder="請簡述本次訪談的主要內容與重點..."></textarea>
+                </div>
+            </div>
+
+            <!-- Tab Content: Outline (The Core) -->
+            <div id="tab-outline" class="hidden p-6 space-y-4 tab-content animate-fade">
+                <div class="bg-blue-50 border border-blue-200 rounded p-3 mb-4 text-sm text-blue-800">
+                    <strong>提示：</strong> 此處預設為標準口述歷史「全生命史」架構，您可以根據訪談主題自由增刪。
+                </div>
+                <h3 class="text-lg font-bold text-gray-700 border-b pb-2 flex justify-between items-center">
+                    訪談大綱
+                    <button onclick="addOutlineItem()" class="text-xs bg-green-600 text-white px-2 py-1 rounded hover:bg-green-700">+ 新增主題</button>
+                </h3>
+                <div id="outline-container" class="space-y-4">
+                    <!-- Outline items generated by JS -->
+                </div>
+            </div>
+
+            <!-- Tab Content: Transcript -->
+            <div id="tab-transcript" class="hidden p-6 space-y-4 tab-content animate-fade">
+                <h3 class="text-lg font-bold text-gray-700 border-b pb-2">逐字稿錄入</h3>
+                <div class="bg-yellow-50 border border-yellow-200 rounded p-3 text-sm text-yellow-800 mb-2">
+                    建議格式：<br>
+                    <strong>問：</strong> 訪談者的問題...<br>
+                    <strong>答：</strong> 受訪者的回答...<br>
+                    (系統會自動美化排版)
+                </div>
+                <textarea id="inp-transcript" class="w-full border rounded p-2 h-[500px] font-mono text-sm leading-relaxed" oninput="updatePreview()" placeholder="問：請問您是什麼時候搬到這裡的？
+
+答：大約是民國五十年左右，那時候這裡還是一片田..."></textarea>
+            </div>
+
+        </div>
+
+        <!-- Right: Preview Area -->
+        <div class="flex-grow bg-gray-200 overflow-y-auto p-8 flex justify-center w-2/3">
+            <div id="preview-area" class="preview-page w-[21cm] shadow-2xl relative">
+                
+                <!-- PREVIEW CONTENT STARTS HERE -->
+                
+                <h1 class="preview-title">口述歷史訪談紀錄</h1>
+
+                <!-- Section 1: Basic Info Table -->
+                <div class="preview-section-title">一、受訪者基本資料表</div>
+                <table class="preview-table">
+                    <tr>
+                        <th>姓名</th>
+                        <td id="out-name"></td>
+                        <th>性別</th>
+                        <td id="out-gender"></td>
+                    </tr>
+                    <tr>
+                        <th>出生年月日</th>
+                        <td id="out-dob"></td>
+                        <th>年齡</th>
+                        <td id="out-age"></td>
+                    </tr>
+                    <tr>
+                        <th>籍貫/出生地</th>
+                        <td colspan="3" id="out-origin"></td>
+                    </tr>
+                    <tr>
+                        <th>職業</th>
+                        <td colspan="3" id="out-job"></td>
+                    </tr>
+                    <tr>
+                        <th>學歷</th>
+                        <td colspan="3">
+                            <ul id="out-edu" class="list-disc list-inside"></ul>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>經歷</th>
+                        <td colspan="3">
+                            <ul id="out-exp" class="list-disc list-inside"></ul>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>連絡電話</th>
+                        <td colspan="3" id="out-phone"></td>
+                    </tr>
+                    <tr>
+                        <th>通訊地址</th>
+                        <td colspan="3" id="out-address"></td>
+                    </tr>
+                </table>
+
+                <!-- Section 2: Log -->
+                <div class="preview-section-title">二、訪談日誌</div>
+                <table class="preview-table">
+                    <tr>
+                        <th>訪談時間</th>
+                        <td id="out-log-time"></td>
+                        <th>訪談地點</th>
+                        <td id="out-log-loc"></td>
+                    </tr>
+                    <tr>
+                        <th>與會人物</th>
+                        <td colspan="3" id="out-log-ppl"></td>
+                    </tr>
+                     <tr>
+                        <th>紀錄者</th>
+                        <td colspan="3" id="out-log-rec"></td>
+                    </tr>
+                    <tr>
+                        <th>訪談摘要</th>
+                        <td colspan="3" id="out-log-summary" style="white-space: pre-wrap;"></td>
+                    </tr>
+                </table>
+
+                <!-- Section 3: Outline -->
+                <div class="preview-section-title">三、訪談大綱規劃</div>
+                <div id="out-outline" class="pl-4">
+                    <!-- Generated Outline Preview -->
+                </div>
+
+                <!-- Section 4: Transcript -->
+                <div class="preview-section-title" style="page-break-before: always;">四、訪談逐字稿</div>
+                <div class="mb-4 text-sm text-gray-500 italic border-b pb-2">
+                    時間：<span id="out-trans-time">同上</span> &nbsp;|&nbsp; 
+                    地點：<span id="out-trans-loc">同上</span> &nbsp;|&nbsp; 
+                    人物：<span id="out-trans-ppl">同上</span>
+                </div>
+                <div id="out-transcript-content" class="text-justify leading-relaxed">
+                    <!-- Transcript Content -->
+                </div>
+
+                <!-- Footer -->
+                <div class="mt-12 pt-4 border-t border-gray-300 text-center text-xs text-gray-400">
+                    Generated by Oral History Interview Writer
+                </div>
+
+                <!-- PREVIEW CONTENT ENDS HERE -->
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- 暫存功能相關變數 ---
+        const STORAGE_KEY = 'oralHistoryInterviewData';
+        let saveTimeout = null;
+        
+        // --- Initialization ---
+        
+        // Default Standard Outline Data (The "Perfect Format")
+        let outlineData = [
+            { title: "一、家庭背景與童年生活", content: "1. 請談談您的出生地與家庭狀況（父母職業、手足情形）。\n2. 童年時期印象最深刻的事情是什麼？\n3. 幼年時期的生活環境與家鄉樣貌。" },
+            { title: "二、求學歷程", content: "1. 您的求學經過（小學、中學、大學）。\n2. 在學校裡有沒有特別影響您的老師或同學？\n3. 當時的校園生活與社會氛圍。" },
+            { title: "三、職涯發展與工作經驗", content: "1. 畢業後的第一份工作是什麼？\n2. 職涯轉換的契機與過程。\n3. 工作中最有成就感或最挫折的事件。" },
+            { title: "四、重大事件與轉折", content: "1. 生命中有沒有遭遇過重大的歷史事件或社會變遷？\n2. 這些事件如何影響您的人生軌跡？" },
+            { title: "五、生命回顧與感想", content: "1. 回顧這一生，您最滿意或遺憾的事情是什麼？\n2. 對於後代子孫或年輕人有什麼建議或期許？" }
+        ];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // 載入儲存的資料
+            loadStoredData();
+            renderOutlineInputs();
+            updatePreview();
+        });
+
+        // --- 暫存功能核心函式 ---
+        
+        // 儲存表單資料到 localStorage
+        function saveFormData() {
+            try {
+                // 收集基本資料
+                const formData = {
+                    basic: {
+                        name: document.getElementById('inp-name').value,
+                        age: document.getElementById('inp-age').value,
+                        gender: document.getElementById('inp-gender').value,
+                        dob: document.getElementById('inp-dob').value,
+                        origin: document.getElementById('inp-origin').value,
+                        job: document.getElementById('inp-job').value,
+                        phone: document.getElementById('inp-phone').value,
+                        address: document.getElementById('inp-address').value
+                    },
+                    // 收集學歷和經歷
+                    education: Array.from(document.querySelectorAll('.inp-edu')).map(input => input.value),
+                    experience: Array.from(document.querySelectorAll('.inp-exp')).map(input => input.value),
+                    // 收集訪談日誌
+                    log: {
+                        time: document.getElementById('inp-log-time').value,
+                        loc: document.getElementById('inp-log-loc').value,
+                        ppl: document.getElementById('inp-log-ppl').value,
+                        rec: document.getElementById('inp-log-rec').value,
+                        summary: document.getElementById('inp-log-summary').value
+                    },
+                    // 收集訪談大綱
+                    outline: [...outlineData],
+                    // 收集逐字稿
+                    transcript: document.getElementById('inp-transcript').value,
+                    // 儲存時間戳記
+                    savedAt: new Date().toLocaleString('zh-TW')
+                };
+
+                // 儲存到 localStorage
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(formData));
+                
+                // 顯示儲存提示
+                showSaveIndicator();
+                
+            } catch (e) {
+                console.error('儲存資料失敗:', e);
+            }
+        }
+
+        // 從 localStorage 載入資料
+        function loadStoredData() {
+            try {
+                const storedData = localStorage.getItem(STORAGE_KEY);
+                if (!storedData) return;
+
+                const formData = JSON.parse(storedData);
+                
+                // 還原基本資料
+                if (formData.basic) {
+                    document.getElementById('inp-name').value = formData.basic.name || '';
+                    document.getElementById('inp-age').value = formData.basic.age || '';
+                    document.getElementById('inp-gender').value = formData.basic.gender || '';
+                    document.getElementById('inp-dob').value = formData.basic.dob || '';
+                    document.getElementById('inp-origin').value = formData.basic.origin || '';
+                    document.getElementById('inp-job').value = formData.basic.job || '';
+                    document.getElementById('inp-phone').value = formData.basic.phone || '';
+                    document.getElementById('inp-address').value = formData.basic.address || '';
+                }
+
+                // 還原學歷
+                if (formData.education && formData.education.length > 0) {
+                    const eduList = document.getElementById('edu-list');
+                    eduList.innerHTML = '';
+                    formData.education.forEach((value, index) => {
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.className = `inp-edu w-full border rounded p-2 ${index > 0 ? 'mt-2' : ''}`;
+                        input.oninput = updatePreview;
+                        input.placeholder = "例如：國立台灣大學歷史學系學士 (民國62-66年)";
+                        input.value = value;
+                        eduList.appendChild(input);
+                    });
+                }
+
+                // 還原經歷
+                if (formData.experience && formData.experience.length > 0) {
+                    const expList = document.getElementById('exp-list');
+                    expList.innerHTML = '';
+                    formData.experience.forEach((value, index) => {
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.className = `inp-exp w-full border rounded p-2 ${index > 0 ? 'mt-2' : ''}`;
+                        input.oninput = updatePreview;
+                        input.placeholder = "例如：中央研究院 研究助理 (民國68-70年)";
+                        input.value = value;
+                        expList.appendChild(input);
+                    });
+                }
+
+                // 還原訪談日誌
+                if (formData.log) {
+                    document.getElementById('inp-log-time').value = formData.log.time || '';
+                    document.getElementById('inp-log-loc').value = formData.log.loc || '';
+                    document.getElementById('inp-log-ppl').value = formData.log.ppl || '';
+                    document.getElementById('inp-log-rec').value = formData.log.rec || '';
+                    document.getElementById('inp-log-summary').value = formData.log.summary || '';
+                }
+
+                // 還原訪談大綱
+                if (formData.outline && formData.outline.length > 0) {
+                    outlineData = [...formData.outline];
+                }
+
+                // 還原逐字稿
+                if (formData.transcript) {
+                    document.getElementById('inp-transcript').value = formData.transcript;
+                }
+
+            } catch (e) {
+                console.error('載入儲存資料失敗:', e);
+            }
+        }
+
+        // 顯示儲存提示
+        function showSaveIndicator() {
+            const indicator = document.getElementById('saveIndicator');
+            indicator.classList.add('show');
+            
+            setTimeout(() => {
+                indicator.classList.remove('show');
+            }, 2000);
+        }
+
+        // 清除儲存的資料
+        function clearStoredData() {
+            if (confirm('確定要清除所有暫存的訪談資料嗎？此操作無法復原！')) {
+                localStorage.removeItem(STORAGE_KEY);
+                // 重置表單
+                document.getElementById('inp-name').value = '';
+                document.getElementById('inp-age').value = '';
+                document.getElementById('inp-gender').value = '';
+                document.getElementById('inp-dob').value = '';
+                document.getElementById('inp-origin').value = '';
+                document.getElementById('inp-job').value = '';
+                document.getElementById('inp-phone').value = '';
+                document.getElementById('inp-address').value = '';
+                
+                // 重置學歷
+                const eduList = document.getElementById('edu-list');
+                eduList.innerHTML = '';
+                const eduInput = document.createElement('input');
+                eduInput.type = 'text';
+                eduInput.className = 'inp-edu w-full border rounded p-2';
+                eduInput.oninput = updatePreview;
+                eduInput.placeholder = "例如：國立台灣大學歷史學系學士 (民國62-66年)";
+                eduList.appendChild(eduInput);
+                
+                // 重置經歷
+                const expList = document.getElementById('exp-list');
+                expList.innerHTML = '';
+                const expInput = document.createElement('input');
+                expInput.type = 'text';
+                expInput.className = 'inp-exp w-full border rounded p-2';
+                expInput.oninput = updatePreview;
+                expInput.placeholder = "例如：中央研究院 研究助理 (民國68-70年)";
+                expList.appendChild(expInput);
+                
+                // 重置訪談日誌
+                document.getElementById('inp-log-time').value = '';
+                document.getElementById('inp-log-loc').value = '';
+                document.getElementById('inp-log-ppl').value = '';
+                document.getElementById('inp-log-rec').value = '';
+                document.getElementById('inp-log-summary').value = '';
+                
+                // 重置訪談大綱
+                outlineData = [
+                    { title: "一、家庭背景與童年生活", content: "1. 請談談您的出生地與家庭狀況（父母職業、手足情形）。\n2. 童年時期印象最深刻的事情是什麼？\n3. 幼年時期的生活環境與家鄉樣貌。" },
+                    { title: "二、求學歷程", content: "1. 您的求學經過（小學、中學、大學）。\n2. 在學校裡有沒有特別影響您的老師或同學？\n3. 當時的校園生活與社會氛圍。" },
+                    { title: "三、職涯發展與工作經驗", content: "1. 畢業後的第一份工作是什麼？\n2. 職涯轉換的契機與過程。\n3. 工作中最有成就感或最挫折的事件。" },
+                    { title: "四、重大事件與轉折", content: "1. 生命中有沒有遭遇過重大的歷史事件或社會變遷？\n2. 這些事件如何影響您的人生軌跡？" },
+                    { title: "五、生命回顧與感想", content: "1. 回顧這一生，您最滿意或遺憾的事情是什麼？\n2. 對於後代子孫或年輕人有什麼建議或期許？" }
+                ];
+                
+                // 重置逐字稿
+                document.getElementById('inp-transcript').value = '';
+                
+                // 重新渲染和更新預覽
+                renderOutlineInputs();
+                updatePreview();
+                
+                alert('已清除所有暫存資料！');
+            }
+        }
+
+        // --- Tab Switching Logic ---
+        function switchTab(tabId) {
+            // Hide all contents
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            // Show selected
+            document.getElementById(tabId).classList.remove('hidden');
+            
+            // Update buttons
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active-tab', 'bg-slate-200', 'font-bold');
+                btn.classList.add('hover:bg-slate-200');
+            });
+            const activeBtn = document.getElementById('btn-' + tabId);
+            activeBtn.classList.add('active-tab', 'bg-slate-200', 'font-bold');
+        }
+
+        // --- Dynamic List Logic (Edu/Exp) ---
+        function addListItem(containerId, inputClass) {
+            const container = document.getElementById(containerId);
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = `${inputClass} w-full border rounded p-2 mt-2`;
+            input.oninput = updatePreview;
+            input.placeholder = "請輸入...";
+            container.appendChild(input);
+        }
+
+        // --- Outline Logic ---
+        function renderOutlineInputs() {
+            const container = document.getElementById('outline-container');
+            container.innerHTML = '';
+            
+            outlineData.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = "border rounded p-3 bg-gray-50 relative group";
+                div.innerHTML = `
+                    <button onclick="removeOutlineItem(${index})" class="absolute top-2 right-2 text-red-400 hover:text-red-600 font-bold opacity-0 group-hover:opacity-100">✕ 刪除</button>
+                    <input type="text" class="w-full font-bold mb-2 bg-transparent border-b border-gray-300 focus:border-blue-500 outline-none" value="${item.title}" oninput="updateOutlineData(${index}, 'title', this.value)">
+                    <textarea class="w-full h-24 text-sm bg-white border rounded p-2" oninput="updateOutlineData(${index}, 'content', this.value)">${item.content}</textarea>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function addOutlineItem() {
+            outlineData.push({ title: "新主題", content: "1. 相關問題..." });
+            renderOutlineInputs();
+            updatePreview();
+            // 延遲儲存（防止重複儲存）
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(saveFormData, 500);
+        }
+
+        function removeOutlineItem(index) {
+            if(confirm('確定要刪除這個主題嗎？')) {
+                outlineData.splice(index, 1);
+                renderOutlineInputs();
+                updatePreview();
+                // 延遲儲存
+                clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(saveFormData, 500);
+            }
+        }
+
+        function updateOutlineData(index, key, value) {
+            outlineData[index][key] = value;
+            updatePreview();
+            // 延遲儲存
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(saveFormData, 500);
+        }
+
+        // --- Main Preview Update Logic ---
+        function updatePreview() {
+            // Helper to get value
+            const getVal = (id) => document.getElementById(id).value;
+            const setTxt = (id, val) => document.getElementById(id).innerText = val;
+
+            // Basic Info
+            setTxt('out-name', getVal('inp-name'));
+            setTxt('out-age', getVal('inp-age'));
+            setTxt('out-gender', getVal('inp-gender'));
+            setTxt('out-dob', getVal('inp-dob'));
+            setTxt('out-origin', getVal('inp-origin'));
+            setTxt('out-job', getVal('inp-job'));
+            setTxt('out-phone', getVal('inp-phone'));
+            setTxt('out-address', getVal('inp-address'));
+
+            // Lists (Edu/Exp)
+            const updateList = (inputClass, outputId) => {
+                const inputs = document.querySelectorAll('.' + inputClass);
+                const list = document.getElementById(outputId);
+                list.innerHTML = '';
+                inputs.forEach(inp => {
+                    if (inp.value.trim()) {
+                        const li = document.createElement('li');
+                        li.textContent = inp.value;
+                        list.appendChild(li);
+                    }
+                });
+            };
+            updateList('inp-edu', 'out-edu');
+            updateList('inp-exp', 'out-exp');
+
+            // Log
+            const logTime = getVal('inp-log-time');
+            const logLoc = getVal('inp-log-loc');
+            const logPpl = getVal('inp-log-ppl');
+            
+            setTxt('out-log-time', logTime);
+            setTxt('out-log-loc', logLoc);
+            setTxt('out-log-ppl', logPpl);
+            setTxt('out-log-rec', getVal('inp-log-rec'));
+            setTxt('out-log-summary', getVal('inp-log-summary'));
+
+            // Sync Log info to Transcript Header
+            setTxt('out-trans-time', logTime || "同上");
+            setTxt('out-trans-loc', logLoc || "同上");
+            setTxt('out-trans-ppl', logPpl || "同上");
+
+            // Outline Preview
+            const outOutlineDiv = document.getElementById('out-outline');
+            outOutlineDiv.innerHTML = outlineData.map(item => `
+                <div class="mb-4">
+                    <h4 class="font-bold text-lg mb-1">${item.title}</h4>
+                    <pre class="whitespace-pre-wrap font-serif text-gray-700 ml-4">${item.content}</pre>
+                </div>
+            `).join('');
+
+            // Transcript Formatting Logic
+            const rawTrans = getVal('inp-transcript');
+            const formattedTrans = rawTrans.split('\n').map(line => {
+                line = line.trim();
+                if (!line) return '<br>'; // Preserve empty lines
+                
+                // Highlight Q and A
+                // Checks for "問：" "Q:" "答：" "A:"
+                if (line.match(/^(問|Q|q)[:：]/)) {
+                    return `<div class="transcript-q mb-1">${line}</div>`;
+                } else if (line.match(/^(答|A|a)[:：]/)) {
+                    return `<div class="transcript-a mb-3 pl-0">${line}</div>`;
+                } else {
+                    return `<div class="mb-1">${line}</div>`;
+                }
+            }).join('');
+            document.getElementById('out-transcript-content').innerHTML = formattedTrans;
+
+            // 延遲儲存（防止即時輸入過於頻繁儲存）
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(saveFormData, 800);
+        }
+
+        // --- Download Word (Doc) ---
+        function downloadWord() {
+            const content = document.getElementById('preview-area').innerHTML;
+
+            // Construct styles to include in the Word doc
+            // We translate Tailwind utility classes used in the preview to inline CSS behavior
+            const styles = `
+                <style>
+                    body { font-family: 'Times New Roman', 'PMingLiU', serif; color: #000; }
+                    .preview-title { font-size: 24pt; font-weight: bold; text-align: center; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px; }
+                    .preview-section-title { font-size: 16pt; font-weight: bold; background-color: #f9fafb; border-left: 5px solid #4b5563; padding: 5px 10px; margin-top: 30px; margin-bottom: 15px; }
+                    
+                    /* Tables */
+                    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+                    th, td { border: 1px solid #000; padding: 8px; vertical-align: top; }
+                    th { background-color: #e5e7eb; width: 120px; font-weight: bold; text-align: left;}
+                    
+                    /* Lists */
+                    ul { list-style-type: disc; margin-left: 20px; }
+
+                    /* Utility Class Mapping for Word */
+                    .font-bold { font-weight: bold; }
+                    .text-lg { font-size: 14pt; }
+                    .mb-1 { margin-bottom: 4px; }
+                    .mb-4 { margin-bottom: 16px; }
+                    .ml-4 { margin-left: 16px; }
+                    .pl-4 { padding-left: 16px; }
+                    .text-justify { text-align: justify; }
+                    .whitespace-pre-wrap { white-space: pre-wrap; }
+                    .text-gray-700 { color: #374151; }
+                    
+                    /* Transcript Specific */
+                    .transcript-q { font-weight: bold; margin-top: 15px; display: block; }
+                    .transcript-a { margin-bottom: 15px; display: block; }
+                </style>
+            `;
+
+            const header = `<html xmlns:o='urn:schemas-microsoft-com:office:office' 
+                                  xmlns:w='urn:schemas-microsoft-com:office:word' 
+                                  xmlns='http://www.w3.org/TR/REC-html40'>
+                            <head><meta charset='utf-8'><title>Export Word</title>${styles}</head><body>`;
+            const footer = "</body></html>";
+            
+            const sourceHTML = header + content + footer;
+            
+            const blob = new Blob(['\ufeff', sourceHTML], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            
+            link.href = url;
+            link.download = '口述訪談紀錄.doc'; // .doc extension forces Word to parse HTML correctly
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // --- 頁面離開前儲存資料 ---
+        window.addEventListener('beforeunload', function() {
+            saveFormData();
+        });
+    </script>
+</body>
+</html>
